@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QuizForge - 測驗與錯題神器</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+    <style>
+        :root {
+            --primary: #D4FF33; 
+            --primary-hover: #BBE022;
+            --bg: #111111;
+            --card-bg: #1E1E1E;
+            --text-main: #FFFFFF;
+            --text-muted: #9CA3AF;
+            --border: #333333;
+            --success-bg: rgba(74, 222, 128, 0.1);
+            --success-border: #4ADE80;
+            --danger-bg: rgba(248, 113, 113, 0.1);
+            --danger-border: #F87171;
+            --radius: 8px;
+        }
+
+        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        
+        body { 
+            background-color: var(--bg); color: var(--text-main); 
+            margin: 0; padding: 0; display: flex; flex-direction: column; 
+            min-height: 100vh;
+        }
+
+        header {
+            background-color: var(--card-bg); padding: 15px 20px;
+            border-bottom: 1px solid var(--border); display: flex;
+            justify-content: space-between; align-items: center;
+        }
+        .logo { font-size: 1.5rem; font-weight: bold; color: var(--primary); }
+        
+        button {
+            background-color: var(--primary); color: #111; border: none; font-weight: bold;
+            padding: 10px 20px; border-radius: var(--radius); cursor: pointer;
+            font-size: 1rem; transition: background 0.2s;
+        }
+        button:hover { background-color: var(--primary-hover); }
+        button.outline {
+            background-color: transparent; color: var(--text-main);
+            border: 1px solid var(--border); font-weight: normal;
+        }
+        button.outline:hover { background-color: #333; }
+
+        .container { max-width: 800px; margin: 30px auto; padding: 0 20px; flex: 1; width: 100%; }
+        .screen { display: none; }
+        .screen.active { display: block; animation: fadeIn 0.3s ease; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        .card {
+            background: var(--card-bg); padding: 25px; border-radius: var(--radius);
+            border: 1px solid var(--border); margin-bottom: 20px;
+        }
+
+        .drop-zone {
+            border: 2px dashed var(--border); border-radius: var(--radius);
+            padding: 40px; text-align: center; color: var(--text-muted);
+            cursor: pointer; transition: border-color 0.2s; background: #161616;
+        }
+        .drop-zone.dragover { border-color: var(--primary); }
+        textarea {
+            width: 100%; height: 150px; padding: 15px; border: 1px solid var(--border);
+            border-radius: var(--radius); resize: vertical; margin-top: 15px; font-size: 1rem;
+            background: #161616; color: var(--text-main);
+        }
+
+        .settings-group label { margin-right: 15px; cursor: pointer; }
+        .q-count-selector { margin-top: 15px; display: flex; align-items: center; flex-wrap: wrap; gap: 10px;}
+        
+        .q-count-selector input[type="text"] { 
+            width: 230px; padding: 6px; border: 1px solid var(--border); 
+            border-radius: 4px; background: #161616; color: white; font-size: 0.9rem;
+        }
+        .q-count-selector input[type="text"]::placeholder { color: #777; }
+        .q-count-selector input[type="text"]:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .quiz-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 15px; margin-bottom: 20px;}
+        
+        .option-label {
+            display: block; padding: 15px; margin-bottom: 10px; border: 1px solid var(--border);
+            border-radius: var(--radius); cursor: pointer; transition: all 0.2s; background: #1A1A1A;
+        }
+        .option-label:hover { background: #2A2A2A; }
+        .option-label.selected { border-color: var(--primary); background: rgba(212, 255, 51, 0.05); }
+        .option-label.correct-ans { border-color: var(--success-border); background: var(--success-bg); }
+        .option-label.wrong-ans { border-color: var(--danger-border); background: var(--danger-bg); }
+        
+        .option-label b { color: var(--primary); margin-right: 5px; }
+        .option-label.correct-ans b { color: var(--success-border); }
+        .option-label.wrong-ans b { color: var(--danger-border); }
+
+        .quiz-footer { display: flex; justify-content: space-between; margin-top: 20px; }
+        .hint { text-align: right; color: var(--text-muted); font-size: 0.8rem; margin-top: 15px; }
+
+        .result-summary { text-align: center; }
+        .score-circle { font-size: 3rem; font-weight: bold; color: var(--primary); margin: 20px 0; }
+        .stats-cards { display: flex; justify-content: center; gap: 20px; margin-bottom: 30px; }
+        .stat-card { padding: 20px; border-radius: var(--radius); min-width: 120px; text-align: center; border: 1px solid var(--border); }
+        .stat-card h3 { margin: 0; font-size: 2rem; }
+        
+        .action-buttons { display: flex; justify-content: center; gap: 15px; flex-wrap: wrap; }
+        .details-section { margin-top: 40px; text-align: left;}
+        .detail-item { padding: 15px; border-left: 4px solid var(--border); background: var(--card-bg); margin-bottom: 10px; }
+        
+        .flashcard-container { perspective: 1000px; cursor: pointer; margin-bottom: 20px; }
+        .flashcard-inner {
+            transition: transform 0.6s; transform-style: preserve-3d;
+            width: 100%; min-height: 300px; display: grid;
+        }
+        .flashcard-inner.flipped { transform: rotateY(180deg); }
+        .flashcard-front, .flashcard-back {
+            grid-area: 1 / 1; backface-visibility: hidden; position: relative;
+            width: 100%; display: flex; flex-direction: column;
+            justify-content: center; align-items: flex-start;
+            padding: 50px 30px 30px 30px;
+            background: var(--card-bg); border-radius: var(--radius); border: 1px solid var(--border);
+            text-align: left; font-size: 1.1rem; box-sizing: border-box;
+        }
+        .flashcard-back { transform: rotateY(180deg); background: #161616; }
+
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.8); display: flex; justify-content: center; align-items: center;
+            z-index: 1000; display: none;
+        }
+        .modal-overlay.active { display: flex; }
+        .modal-content { background: var(--card-bg); padding: 30px; border-radius: var(--radius); text-align: center; max-width: 400px; border: 1px solid var(--border); }
+        .modal-buttons { margin-top: 20px; display: flex; justify-content: space-around; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="logo">QuizForge</div>
+        <button class="outline" onclick="openFlashcards()">⧉ 錯題閃卡 (<span id="header-wrong-count">0</span>)</button>
+    </header>
+
+    <div class="container">
+        <div id="home-screen" class="screen active">
+            <div class="card">
+                <div id="drop-zone" class="drop-zone">
+                    <h3>⇪ 點擊或拖曳檔案至此</h3>
+                    <p>支援 .txt 或 .pdf 格式</p>
+                    <input type="file" id="file-input" accept=".txt,.pdf" style="display:none;">
+                </div>
+                <textarea id="source-text" placeholder="請輸入題目或上傳檔案。">
+1.(4) 下列何者「違反」個人資料保護法?①公司基於人事管理之特定目的,張貼榮譽榜揭示績優員工姓名②縣市政府提供村里長轄區內符合資格之老人名冊供發放敬老金③網路購物公司為辦理退貨,將客戶之住家地址提供予宅配公司④學校將應屆畢業生之住家地址提供補習班招生使用。
+2. (1) 非公務機關利用個人資料進行行銷時,下列敘述何者錯誤?①若已取得當事人書面同意,當事人即不得拒絕利用其個人資料行銷②於首次行銷時,應提供當事人表示拒絕行銷之方式③當事人表示拒絕接受行銷時,應停止利用其個人資料④倘非公務機關違反「應即停止利用其個人資料行銷」之義務,未於限期內改正者,按次處新臺幣2萬元以上20萬元以下罰鍰。
+3.(4) 個人資料保護法規定為保護當事人權益,幾人以上的當事人提出告訴,就可以進行團體訴訟?15人②10人③15人④20人。
+4. (2) 關於個人資料保護法的敘述,下列何者錯誤?①公務機關執行法定職務必要範圍內,可以蒐集、處理或利用一般性個人資料②間接蒐集之個人資料,於處理或利用前,不必告知當事人個人資料來源③非公務機關亦應維護個人資料之正確,並主動或依當事人之請求更正或補充④外國學生在臺灣短期進修或留學,也受到我國個人資料保護法的保障。
+5.(2) 關於個人資料保護法的敘述,下列何者錯誤?①不管是否使用電腦處理的個人資料,都受個人資料保護法保護②公務機關依法執行公權力,不受個人資料保護法規範③身分證字號、婚姻、指紋都是個人資料④我的病歷資料雖然是由醫生所撰寫,但也屬於是我的個人資料範圍。
+6.(3) 對於依照個人資料保護法應告知之事項,下列何者不在法定應告知的事項內?①個人資料利用之期間、地區、對象及方式②蒐集之目的③蒐集機關的負責人姓名④如拒絕提供或提供不正確個人資料將造成之影響。
+7.(2) 請問下列何者非為個人資料保護法第3條所規範之當事人權利?①查詢或請求閱覽②請求刪除他人之資料③請求補充或更正④請求停止蒐集、處理或利用。
+8.(4) 下列何者非安全使用電腦內的個人資料檔案的做法?①利用帳號與密碼登入機制來管理可以存取個資者的人②規範不同人員可讀取的個人資料檔案範圍③個人資料檔案使用完畢後立即退出應用程式,不得留置於電腦中④為確保重要的個人資料可即時取得,將登入密碼標示在螢幕下方。
+9.(1) 下列何者行為非屬個人資料保護法所稱之國際傳輸?①將個人資料傳送給地方政府②將個人資料傳送給美國的分公司③將個人資料傳送給法國的人事部門④將個人資料傳送給日本的委託公司。
+10.(1) 有關智慧財產權行為之敘述,下列何者有誤?①製造、販售仿冒註冊商標的商品雖已侵害商標權,但不屬於公訴罪之範疇②以101大樓、美麗華百貨公司做為拍攝電影的背景,屬於合理使用的範圍③原作者自行創作某音樂作品後,即可宣稱擁有該作品之著作權④著作權是為促進文化發展為目的,所保護的財產權之一。
+11.(2) 專利權又可區分為發明、新型與設計三種專利權,其中發明專利權是否有保護期限?期限為何?①有,5年②有,20年③有,50年④無期限,只要申請後就永久歸申請人所有。
+12. (2) 受僱人於職務上所完成之著作,如果沒有特別以契約約定,其著作人為下列何者?①雇用人②受僱人③雇用公司或機關法人代表④由雇用人指定之自然人或法人。
+13.(1) 任職於某公司的程式設計工程師,因職務所編寫之電腦程式,如果沒有特別以契約約定,則該電腦程式之著作財產權歸屬下列何者?①公司②編寫程式之工程師③公司全體股東共有④公司與編寫程式之工程師共有。
+14.(3) 某公司員工因執行業務,擅自以重製之方法侵害他人之著作財產權,若被害人提起告訴,下列對於處罰對象的敘述,何者正確?①僅處罰侵犯他人著作財產權之員工②僅處罰雇用該名員工的公司③該名員工及其雇主皆須受罰 ④員工只要在從事侵犯他人著作財產權之行為前請示雇主並獲同意,便可以不受處罰。
+15.(1) 受僱人於職務上所完成之發明、新型或設計,其專利申請權及專利權如未特別約定屬於下列何者?①雇用人②受僱人③雇用人所指定之自然人或法人④雇用人與受僱人共有。
+16.(4) 任職大發公司的郝聰明,專門從事技術研發,有關研發技術的專利申請權及專利權歸屬,下列敘述何者錯誤?①職務上所完成的發明,除契約另有約定外,專利申請權及專利權屬於大發公司②職務上所完成的發明,雖然專利申請權及專利權屬於大發公司,但是郝聰明享有姓名表示權③郝聰明完成非職務上的發明,應即以書面通知大發公司④大發公司與郝聰明之雇傭契約約定,郝聰明非職務上的發明,全部屬於公司,約定有效。
+17.(3) 有關著作權的敘述,下列何者錯誤?①我們到表演場所觀看表演時,不可隨便錄音或錄影②到攝影展上,拿相機拍攝展示的作品,分贈給朋友,是侵害著作權的行為③網路上供人下載的免費軟體,都不受著作權法保護,所以我可以燒成大補帖光碟,再去賣給別人④高普考試題,不受著作權法保護。
+18.(3) 有關著作權的敘述,下列何者錯誤?①撰寫碩博士論文時,在合理範圍內引用他人的著作,只要註明出處,不會構成侵害著作權②在網路散布盜版光碟,不管有沒有營利,會構成侵害著作權③在網路的部落格看到一篇文章很棒,只要註明出處,就可以把文章複製在自己的部落格④將補習班老師的上課內容錄音檔,放到網路上拍賣,會構成侵害著作權。
+19.(4) 有關商標權的敘述,下列何者錯誤?①要取得商標權一定要申請商標註冊②商標註冊後可取得10年商標權③商標註冊後,3年不使用,會被廢止商標權④在夜市買的仿冒品,品質不好,上網拍賣,不會構成侵權。
+20.(1) 有關營業秘密的敘述,下列何者錯誤?①受雇人於非職務上研究或開發之營業秘密,仍歸雇用人所有②營業秘密不得為質權及強制執行之標的③營業秘密所有人得授權他人使用其營業秘密④營業秘密得全部或部分讓與他人或與他人共有。
+21.(1) 甲公司將其新開發受營業秘密法保護之技術,授權乙公司使用,下列何者錯誤?①乙公司已獲授權,所以可以未經甲公司同意,再授權丙公司使用②約定授權使用限於一定之地域、時間③約定授權使用限於特定之內容、一定之使用方法④要求被授權人乙公司在一定期間負有保密義務。
+22.(3) 甲公司嚴格保密之最新配方產品大賣,下列何者侵害甲公司之營業秘密?①鑑定人A因司法審理而知悉配方②甲公司授權乙公司使用其配方 ③甲公司之B員工擅自將配方盜賣給乙公司④甲公司與乙公司協議共有配方。
+23.(3) 故意侵害他人之營業秘密,法院因被害人之請求,最高得酌定損害額幾倍之賠償?①1倍②2倍33倍④4倍。
+24.(4) 受雇者因承辦業務而知悉營業秘密,在離職後對於該營業秘密的處理方式,下列敘述何者正確?①聘雇關係解除後便不再負有保障營業秘密之責②僅能自用而不得販售獲取利益③自離職日起3年後便不再負有保障營業秘密之責④離職後仍不得洩漏該營業秘密。
+25.(3) 按照現行法律規定,侵害他人營業秘密,其法律責任為①僅需負刑事責任②僅需負民事損害賠償責任③刑事責任與民事損害賠償責任皆須負擔④刑事責任與民事損害賠償責任皆不須負擔。
+26.(3) 企業內部之營業秘密,可以概分為「商業性營業秘密」及「技術性營業秘密」二大類型,請問下列何者屬於「技術性營業秘密」?①人事管理②經銷據點 ③產品配方④客戶名單。
+27.(3) 某離職同事請求在職員工將離職前所製作之某份文件傳送給他,請問下列回應方式何者正確?①由於該項文件係由該離職員工製作,因此可以傳送文件②若其目的僅為保留檔案備份,便可以傳送文件③可能構成對於營業秘密之侵害,應予拒絕並請他直接向公司提出請求④視彼此交情決定是否傳送文件。
+28.(1) 行為人以竊取等不正當方法取得營業秘密,下列敘述何者正確?①已構成犯罪②只要後續沒有洩漏便不構成犯罪③只要後續沒有出現使用之行為便不構成犯罪④只要後續沒有造成所有人之損害便不構成犯罪。
+29.(3) 針對在我國境內竊取營業秘密後,意圖在外國、中國大陸或港澳地區使用者,營業秘密法是否可以適用?①無法適用②可以適用,但若屬未遂犯則不罰③可以適用並加重其刑④能否適用需視該國家或地區與我國是否簽訂相互保護營業秘密之條約或協定。
+30.(4) 所謂營業秘密,係指方法、技術、製程、配方、程式、設計或其他可用於生產、銷售或經營之資訊,但其保障所需符合的要件不包括下列何者?①因其秘密性而具有實際之經濟價值者②所有人已採取合理之保密措施者③因其秘密性而具有潛在之經濟價值者④一般涉及該類資訊之人所知者。
+31.(1) 因故意或過失而不法侵害他人之營業秘密者,負損害賠償責任該損害賠償之請求權,自請求權人知有行為及賠償義務人時起,幾年間不行使就會消滅?12年25年③7年④10年。
+32.(1) 公司負責人為了要節省開銷,將員工薪資以高報低來投保全民健保及勞保,是觸犯了刑法上之何種罪刑?①詐欺罪②侵占罪③背信罪④工商秘密罪。
+33.(2) A受僱於公司擔任會計,因自己的財務陷入危機,多次將公司帳款轉入妻兒戶頭,是觸犯了刑法上之何種罪刑?①洩漏工商秘密罪②侵占罪③詐欺罪④偽造文書罪。
+34.(3) 某甲於公司擔任業務經理時,未依規定經董事會同意,私自與自己親友之公司訂定生意合約,會觸犯下列何種罪刑?①侵占罪②貪污罪③背信罪④詐欺罪。
+35.(1) 如果你擔任公司採購的職務,親朋好友們會向你推銷自家的產品,希望你要採購時,你應該①適時地婉拒,說明利益需要迴避的考量,請他們見諒②既然是親朋好友,就應該互相幫忙③建議親朋好友將產品折扣,折扣部分歸於自己,就會採購④可以暗中地幫忙親朋好友,進行採購,不要被發現有親友關係便可。
+36.(3) 小美是公司的業務經理,有一天巧遇國中同班的死黨小林,發現他是公司的下游廠商老闆。最近小美處理一件公司的招標案件,小林的公司也在其中,私下約小美見面,請求她提供這次招標案的底標,並馬上要給予幾十萬元的前謝金,請問小美該怎麼辦?①退回錢,並告訴小林都是老朋友,一定會全力幫忙②收下錢,將錢拿出來給單位同事們分紅③應該堅決拒絕,並避免每次見面都與小林談論相關業務問題④朋友一場,給他一個比較接近底標的金額,反正又不是正確的,所以沒關係。
+37.(3) 公司發給每人一台平板電腦提供業務上使用,但是發現根本很少在使用,為了讓它有效的利用,所以將它拿回家給親人使用,這樣的行為是①可以的,這樣就不用花錢買②可以的,反正放在那裡不用它,也是浪費資源③不可以的,因為這是公司的財產,不能私用④不可以的,因為使用年限未到,如果年限到報廢了,便可以拿回家。
+38.(3) 公司的車子,假日又沒人使用,你是鑰匙保管者,請問假日可以開出去嗎?①可以,只要付費加油即可②可以,反正假日不影響公務③不可以,因為是公司的,並非私人擁有④不可以,應該是讓公司想要使用的員工,輪流使用才可。
+39.(4) 阿哲是財經線的新聞記者,某次採訪中得知A公司在一個月內將有一個大的併購案,這個併購案顯示公司的財力,且能讓A公司股價往上飆升。請問阿哲得知此消息後,可以立刻購買該公司的股票嗎?①可以,有錢大家賺②可以,這是我努力獲得的消息③可以,不賺白不賺④不可以,屬於內線消息,必須保持記者之操守,不得洩漏。
+40.(4) 與公務機關接洽業務時,下列敘述何者正確?①沒有要求公務員違背職務,花錢疏通而已,並不違法②唆使公務機關承辦採購人員配合浮報價額,僅屬偽造文書行為③口頭允諾行賄金額但還沒送錢,尚不構成犯罪④與公務員同謀之共犯,即便不具公務員身分,仍可依據貪污治罪條例處刑。
+41.(1) 與公務機關有業務往來構成職務利害關係者,下列敘述何者正確?①將贈之財物請公務員父母代轉,該公務員亦已違反規定②與公務機關承辦人飲宴應酬為增進基本關係的必要方法③高級茶葉低價售予有利害關係之承辦公務員,有價購行為就不算違反法規④機關公務員藉子女婚宴廣邀業務往來廠商之行為,並無不妥。
+42.(4) 廠商某甲承攬公共工程,工程進行期間,甲與其工程人員經常招待該公共工程委辦機關之監工及驗收之公務員喝花酒或招待出國旅遊,下列敘述何者正確?①公務員若沒有收現金,就沒有罪②只要工程沒有問題,某甲與監工及驗收等相關公務員就沒有犯罪③因為不是送錢,所以都沒有犯罪④某甲與相關公務員均已涉嫌觸犯貪污治罪條例。
+43.(1)行(受)賄罪成立要素之一為具有對價關係,而作為公務員職務之對價有「賄賂」或「不正利益」,下列何者不屬於「賄賂」或「不正利益」?①開工邀請公務員觀禮②送百貨公司大額禮券③免除債務④招待吃米其林等級之高檔大餐。
+44. (4) 下列有關貪腐的敘述何者錯誤?①貪腐會危害永續發展和法治②貪腐會破壞民主體制及價值觀③貪腐會破壞倫理道德與正義④貪腐有助降低企業的經營成本。
+45.(4) 下列何者不是設置反貪腐專責機構須具備的必要條件?①賦予該機構必要的獨立性②使該機構的工作人員行使職權不會受到不當干預③提供該機構必要的資源、專職工作人員及必要培訓④賦予該機構的工作人員有權力可隨時逮捕貪污嫌疑人。
+46.(2) 檢舉人向有偵查權機關或政風機構檢舉貪污瀆職,必須於何時為之始可能給與獎金?①犯罪未起訴前②犯罪未發覺前③犯罪未遂前④預備犯罪前。
+47.(3) 檢舉人應以何種方式檢舉貪污瀆職始能核給獎金?①匿名②委託他人檢舉③以真實姓名檢舉④以他人名義檢舉。
+48.(4) 我國制定何種法律以保護刑事案件之證人,使其勇於出面作證,俾利犯罪之偵查、審判?①貪污治罪條例②刑事訴訟法③行政程序法④證人保護法。
+49.(1) 下列何者非屬公司對於企業社會責任實踐之原則?①加強個人資料揭露②維護社會公益③發展永續環境④落實公司治理。
+50.(1) 下列何者並不屬於「職業素養」規範中的範疇?①增進自我獲利的能力②擁有正確的職業價值觀③積極進取職業的知識技能④具備良好的職業行為習慣。
+51.(4) 下列何者符合專業人員的職業道德?①未經雇主同意,於上班時間從事私人事務②利用雇主的機具設備私自接單生產③未經顧客同意,任意散佈或利用顧客資料④盡力維護雇主及客戶的權益。
+52.(4) 身為公司員工必須維護公司利益,下列何者是正確的工作態度或行為?①將公司逾期的產品更改標籤②施工時以省時、省料為獲利首要考量,不顧品質③服務時優先考量公司的利益,顧客權益次之④工作時謹守本分,以積極態度解決問題。
+53.(3) 身為專業技術工作人士,應以何種認知及態度服務客戶?①若客戶不瞭解,就儘量減少成本支出,抬高報價②遇到維修問題,儘量拖過保固期③主動告知可能碰到問題及預防方法④隨著個人心情來提供服務的內容及品質。
+54. (2) 因為工作本身需要高度專業技術及知識,所以在對客戶服務時應如何?①不用理會顧客的意見②保持親切、真誠、客戶至上的態度③若價錢較低,就敷衍了事④以專業機密為由,不用對客戶說明及解釋
+55.(2) 從事專業性工作,在與客戶約定時間應①保持彈性,任意調整②儘可能準時,依約定時間完成工作③能拖就拖,能改就改④自己方便就好,不必理會客戶的要求。
+56.(1) 從事專業性工作,在服務顧客時應有的態度為何?①選擇最安全、經濟及有效的方法完成工作②選擇工時較長、獲利較多的方法服務客戶③為了降低成本,可以降低安全標準④不必顧及雇主和顧客的立場。
+57.(4) 以下哪一項員工的作為符合敬業精神?①利用正常工作時間從事私人事務②運用雇主的資源,從事個人工作③未經雇主同意擅離工作崗位④謹守職場紀律及禮節,尊重客戶隱私。
+58. (3) 小張獲選為小孩學校的家長會長,這個月要召開會議,沒時間準備資料,所以,利用上班期間有空檔非休息時間來完成,請問是否可以?①可以,因為不耽誤他的工作②可以,因為他能力好,能夠同時完成很多事③不可以,因為這是私事,不可以利用上班時間完成④可以,只要不要被發現。
+59.(2) 小吳是公司的專用司機,為了能夠隨時用車,經過公司同意,每晚都將公司的車開回家,然而,他發現反正每天上班路線,都要經過女兒學校,就順便載女兒上學,請問可以嗎?①可以,反正順路②不可以,這是公司的車不能私用③可以,只要不被公司發現即可④可以,要資源須有效使用。
+60.(4) 小江是職場上的新鮮人,剛進公司不久,他應該具備怎樣的態度?①上班、下班,管好自己便可②仔細觀察公司生態,加入某些小團體,以做為後盾③只要做好人脈關係,這樣以後就好辦事④努力做好自己職掌的業務,樂於工作,與同事之間有良好的互動,相互協助。
+61.(4) 在公司內部行使商務禮儀的過程,主要以參與者在公司中的何種條件來訂定順序?①年齡②性別③社會地位④職位。
+62.(1) 一位職場新鮮人剛進公司時,良好的工作態度是①多觀察、多學習,了解企業文化和價值觀②多打聽哪一個部門比較輕鬆,升遷機會較多③多探聽哪一個公司在找人,隨時準備跳槽走人④多遊走各部門認識同事,建立自己的小圈圈。
+63.(1) 根據消除對婦女一切形式歧視公約(CEDAW),下列何者正確?①對婦女的歧視指基於性別而作的任何區別、排斥或限制②只關心女性在政治方面的人權和基本自由③未要求政府需消除個人或企業對女性的歧視④傳統習俗應予保護及傳承,即使含有歧視女性的部分,也不可以改變。
+64.(1) 某規範明定地政機關進用女性測量助理名額,不得超過該機關測量助理名額總數二分之一,根據消除對婦女一切形式歧視公約(CEDAW),下列何者正確?①限制女性測量助理人數比例,屬於直接歧視②土地測量經常在戶外工作,基於保護女性所作的限制,不屬性別歧視③此項二分之一規定。是為促進男女比例平衡④此限制是為確保機關業務順暢推動,並未歧視女性。
+65. (4) 根據消除對婦女一切形式歧視公約(CEDAW)之間接歧視意涵,下列何者錯誤?①一項法律、政策、方案或措施表面上對男性和女性無任何歧視,但實際上卻產生歧視女性的效果②察覺間接歧視的一個方法,是善加利用性別統計與性別分析③如果未正視歧視之結構和歷史模式,及忽略男女權力關係之不平等,可能使現有不平等狀況更為惡化④不論在任何情況下,只要以相同方式對待男性和女性,就能避免間接歧視之產生。
+66.(4) 下列何者不是菸害防制法之立法目的?①防制菸害②保護未成年免於菸害③保護孕婦免於菸害④促進菸品的使用。
+67.(1) 按菸害防制法規定,在禁菸場所吸菸會被罰多少錢?①新臺幣2千元至1萬元罰鍰②新臺幣1千元至5千元罰鍰③新臺幣1萬元至5萬元罰鍰④新臺幣2萬元至10萬元罰鍰。
+68.(3) 請問下列何者不是個人資料保護法所定義的個人資料?①身分證號碼②最高學歷③職稱④護照號碼。
+69.(1) 有關專利權的敘述,下列何者正確?①專利有規定保護年限,當某商品、技術的專利保護年限屆滿,任何人皆可免費運用該項專利②我發明了某項商品,卻被他人率先申請專利權,我仍可主張擁有這項商品的專利權③製造方法可以申請新型專利權④在本國申請專利之商品進軍國外,不需向他國申請專利權。
+70.(4) 下列何者行為會有侵害著作權的問題?①將報導事件事實的新聞文字轉貼於自己的社群網站②直接轉貼高普考考古題在FACEBOOK③以分享網址的方式轉貼資訊分享於社群網站④將講師的授課內容錄音,複製多份分贈友人。
+71.(1) 有關著作權之概念,下列何者正確?①國外學者之著作,可受我國著作權法的保護②公務機關所函頒之公文,受我國著作權法的保護③著作權要待向智慧財產權申請通過後才可主張④以傳達事實之新聞報導的語文著作,依然受著作權之保障。
+72. (1) 某廠商之商標在我國已經獲准註冊,請問若希望將商品行銷販賣到國外,請問是否需在當地申請註冊才能主張商標權?①是,因為商標權註冊採取屬地保護原則②否,因為我國申請註冊之商標權在國外也會受到承認③不一定,需視我國是否與商品希望行銷販賣的國家訂有相互商標承認之協定④不一定,需視商品希望行銷販賣的國家是否為WTO 會員國。
+73.(1) 下列何者不屬於營業秘密?①具廣告性質的不動產交易底價②須授權取得之產品設計或開發流程圖示③公司內部管制的各種計畫方案④不是公開可查知的客戶名單分析資料。
+74.(3) 營業秘密可分為「技術機密」與「商業機密」,下列何者屬於「商業機密」?①程式②設計圖③商業策略④生產製程。
+75. (3) 某甲在公務機關擔任首長,其弟弟乙是某協會的理事長,乙為舉辦協會活動,決定向甲服務的機關申請經費補助,下列有關利益衝突迴避之敘述,何者正確?①協會是舉辦慈善活動,甲認為是好事,所以指示機關承辦人補助活動經費②機關未經公開公平方式,私下直接對協會補助活動經費新臺幣10萬元③甲應自行迴避該案審查,避免瓜田李下,防止利益衝突④乙為順利取得補助,應該隱瞞是機關首長甲之弟弟的身分。
+76.(3) 依公職人員利益衝突迴避法規定,公職人員甲與其小舅子乙(二親等以內的關係人)間,下列何種行為不違反該法?①甲要求受其監督之機關聘用小舅子乙②小舅子乙以請託關說之方式,請求甲之服務機關通過其名下農地變更使用申請案③關係人乙經政府採購法公開招標程序,並主動在投標文件表明與甲的身分關係,取得甲服務機關之年度採購標案④甲、乙兩人均自認為人公正,處事坦蕩,任何往來都是清者自清,不需擔心任何問題。
+77.(3) 大雄擔任公司部門主管,代表公司向公務機關投標,為使公司順利取得標案,可以向公務機關的採購人員為以下何種行為?①為社交禮俗需要,贈送價值昂貴的名牌手錶作為見面禮②為與公務機關間有良好互動,招待至有女陪侍場所飲宴③為了解招標文件內容,提出招標文件疑義並請說明④為避免報價錯誤,要求提供底價作為參考。
+78.(1) 下列關於政府採購人員之敘述,何者未違反相關規定?①非主動向廠商求取,是偶發地收到廠商致贈價值在新臺幣500元以下之廣告物、促銷品、紀念品②要求廠商提供與採購無關之額外服務③利用職務關係向廠商借貸④利用職務關係媒介親友至廠商處所任職。
+79.(4) 下列敘述何者錯誤?①憲法保障言論自由,但散布假新聞、假消息仍須面對法律責任②在網路或Line 社群網站收到假訊息,可以敘明案情並附加截圖檔,向法務部調查局檢舉③對新聞媒體報導有意見,向國家通訊傳播委員會申訴④自己或他人捏造、扭曲、竄改或虛構的訊息,只要一小部分能證明是真的,就不會構成假訊息。
+80.(4) 下列敘述何者正確?①公務機關委託的代檢(代驗)業者,不是公務員,不會觸犯到刑法的罪責②賄賂或不正利益,只限於法定貨幣,給予網路遊戲幣沒有違法的問題③在靠北公務員社群網站,覺得可受公評且匿名發文,就可以謾罵公務機關對特定案件的檢查情形④受公務機關委託辦理案件,除履行採購契約應辦事項外,對於蒐集到的個人資料,也要遵守相關保護及保密規定。
+81.(1) 有關促進參與及預防貪腐的敘述,下列何者錯誤?①我國非聯合國會員國,無須落實聯合國反貪腐公約規定②推動政府部門以外之個人及團體積極參與預防和打擊貪腐③提高決策過程之透明度,並促進公眾在決策過程中發揮作用④對公職人員訂定執行公務之行為守則或標準。
+82.(2) 為建立良好之公司治理制度,公司內部宜納入何種檢舉人制度?①告訴乃論制度②吹哨者(whistleblower)保護程序及保護制度③不告不理制度④非告訴乃論制度。
+83.(4) 有關公司訂定誠信經營守則時,下列何者錯誤?①避免與涉有不誠信行為者進行交易②防範侵害營業秘密、商標權、專利權、著作權及其他智慧財產權③建立有效之會計制度及內部控制制度④防範檢舉
+84. (1) 乘坐轎車時,如有司機駕駛,按照國際乘車禮儀,以司機的方位來看,首位應為①後排右側②前座右側③後排左側④後排中間。
+85. (2) 今天好友突然來電,想來個「說走就走的旅行」,因此,無法去上班,下列何者作法不適當?①發送E-MAIL給主管與人事部門,並收到回覆②什麼都無需做,等公司打電話來確認後,再告知即可③用LINE傳訊息給主管,並確認讀取且有回覆④打電話給主管與人事部門請假。
+86.(4) 每天下班回家後,就懶得再出門去買菜,利用上班時間瀏覽線上購物網站,發現有很多限時搶購的便宜商品,還能在下班前就可以送到公司,下班順便帶回家,省掉好多時間,下列何者最適當?①可以,又沒離開工作崗位,且能節省時間②可以,還能介紹同事一同團購,省更多的錢,增進同事情誼③不可以,應該把商品寄回家,不是公司④不可以,上班不能從事個人私務,應該等下班後再網路購物。
+87.(4) 宜樺家中養了一隻貓,由於最近生病,獸醫師建議要有人一直陪牠,這樣會恢復快一點,辦公室雖然禁止攜帶寵物,但因為上班家裡無人陪伴,所以準備帶牠到辦公室一起上班,下列何者最適當?①可以,只要我放在寵物箱,不要影響工作即可②可以,同事們都答應也不反對③可以,雖然貓會發出聲音,大小便有異味,只要處理好不影響工作即可④不可以,可以送至專門機構照護或請專人照顧,以免影響工作。
+88.(4) 根據性別平等工作法,下列何者非屬職場性騷擾?①公司員工執行職務時,客戶對其講黃色笑話,該員工感覺被冒犯②雇主對求職者要求交往,作為僱用與否之交換條件③公司員工執行職務時,遭到同事以「女人就是沒大腦」性別歧視用語加以辱罵,該員工感覺其人格尊嚴受損④公司員工下班後搭乘捷運,在捷運上遭到其他乘客偷拍。
+89.(4) 根據性別平等工作法,下列何者非屬職場性別歧視?①雇主考量男性賺錢養家之社會期待,提供男性高於女性之薪資②雇主考量女性以家庭為重之社會期待,裁員時優先資遣女性③雇主事先與員工約定倘其有懷孕之情事,必須離職④有未滿2歲子女之男性員工,也可申請每日六十分鐘的哺乳時間。
+90.(3) 根據性別平等工作法,有關雇主防治性騷擾之責任與罰則,下列何者錯誤?①僱用受僱者30人以上者,應訂定性騷擾防治措施、申訴及懲戒規範②雇主知悉性騷擾發生時,應採取立即有效之糾正及補救措施③雇主違反應訂定性騷擾防治措施之規定時,處以罰鍰即可,不用公布其姓名④雇主違反應訂定性騷擾申訴管道者,應限期令其改善,屆期未改善者,應按次處罰。
+91.(1) 根據性騷擾防治法,有關性騷擾之責任與罰則,下列何者錯誤?①對他人為性騷擾者,如果沒有造成他人財產上之損失,就無需負擔金錢賠償之責任②對於因教育、訓練、醫療、公務、業務、求職,受自己監督、照護之人,利用權勢或機會為性騷擾者,得加重科處罰鍰至二分之一③意圖性騷擾,乘人不及抗拒而為親吻、擁抱或觸摸其臀部、胸部或其他身體隱私處之行為者,處2年以下有期徒刑、拘役或併科10萬元以下罰金④對他人為權勢性騷擾以外之性騷擾者,由直轄市、縣(市)主管機關處1萬元以上10萬元以下罰鍰。
+92.(3) 根據性別平等工作法規範職場性騷擾範疇,下列何者錯誤?①上班執行職務時,任何人以性要求、具有性意味或性別歧視之言詞或行為,造成敵意性、脅迫性或冒犯性之工作環境②對僱用、求職或執行職務關係受自己指揮、監督之人,利用權勢或機會為性騷擾③與朋友聚餐後回家時,被陌生人以盯梢、守候、尾隨跟蹤④雇主對受僱者或求職者為明示或暗示之性要求、具有性意味或性別歧視之言詞或行為。
+93.(3) 根據消除對婦女一切形式歧視公約(CEDAW)之直接歧視及間接歧視意涵,下列何者錯誤?①老闆得知小黃懷孕後,故意將小黃調任薪資待遇較差的工作,意圖使其自行離開職場,小黃老闆的行為是直接歧視②某餐廳於網路上招募外場服務生,條件以未婚年輕女性優先錄取,明顯以性或性別差異為由所實施的差別待遇,為直接歧視③某公司員工值班注意事項排除女性員工參與夜間輪值,是考量女性有人身安全及家庭照顧等需求,為維護女性權益之措施,非直接歧視④某科技公司規定男女員工之加班時數上限及加班費或津貼不同,認為女性能力有限,且無法長時間工作,限制女性獲取薪資及升遷機會,這規定是直接歧視。
+94. (1) 目前菸害防制法規範,「不可販賣菸品」給未滿幾歲的人?120219318417。
+95.(1) 按菸害防制法規定,下列敘述何者錯誤?①只有老闆、店員才可以出面勸阻在禁菸場所抽菸的人②任何人都可以出面勸阻在禁菸場所抽菸的人③餐廳、旅館設置室內吸菸室,需經專業技師簽證核可④加油站屬易燃易爆場所,任何人都可以勸阻在禁菸場所抽菸的人。
+96.(3) 關於菸品對人體危害的敘述,下列何者正確?①只要開電風扇、或是抽風機就可以去除菸霧中的有害物質②指定菸品(如:加熱菸)只要通過健康風險評估,就不會危害健康,因此工作時如果想吸菸,就可以在職場拿出來使用③雖然自己不吸菸,同事在旁邊吸菸,就會增加自己得肺癌的機率④只要不將菸吸入肺部,就不會對身體造成傷害。
+97.(4) 職場禁菸的好處不包括①降低吸菸者的菸品使用量,有助於減少吸菸導致的疾病而請假②避免同事因為被動吸菸而生病③讓吸菸者菸癮降低,戒菸較容易成功④吸菸者不能抽菸會影響工作效率。
+98. (4) 大多數的吸菸者都嘗試過戒菸,但是很少自己戒菸成功。吸菸的同事要戒菸,怎樣建議他是無效的?①鼓勵他撥打戒菸專線0800-63-63-63,取得相關建議與協助②建議他到醫療院所、社區藥局找藥物戒菸③建議他參加醫院或衛生所辦理的戒菸班④戒菸是自己的事,別人幫不了忙。
+99. (2) 禁菸場所負責人未於場所入口處設置明顯禁菸標示,要罰該場所負責人多少元?①2千至1萬②1萬至5萬③1萬至25萬④20萬至100萬。
+100.(3)目前電子煙是非法的,下列對電子煙的敘述,何者錯誤?①跟吸菸一樣會成癮②會有爆炸危險③沒有燃燒的菸草,也沒有二手煙的問題④可能造成嚴重肺損傷。
+</textarea>
+            </div>
+
+            <div class="card">
+                <h3>⛭ 測驗設定</h3>
+                <div class="settings-group">
+                    <label><input type="checkbox" id="shuffle-options" checked> 打亂選項順序</label>
+                    <label><input type="checkbox" id="shuffle-questions"> 隨機題目順序</label>
+                </div>
+                <div class="q-count-selector">
+                    <span>抽取題數：</span>
+                    <label><input type="radio" name="q-count" value="all" checked> 全部</label>
+                    <label><input type="radio" name="q-count" value="10"> 10 題</label>
+                    <label><input type="radio" name="q-count" value="20"> 20 題</label>
+                    <label><input type="radio" name="q-count" value="30"> 30 題</label>
+                    <label><input type="radio" name="q-count" value="custom"> 自訂 <input type="text" id="custom-q-count" disabled placeholder="測驗數量或範圍 (eg. 1-70)"></label>
+                </div>
+                <button style="width: 100%; margin-top: 20px; font-size: 1.1rem; padding: 15px;" onclick="startQuiz()">▶ 解析並開始測驗</button>
+            </div>
+        </div>
+
+        <div id="quiz-screen" class="screen">
+            <div class="card" style="border:none; background: transparent; padding: 0;">
+                <div class="quiz-header">
+                    <h3 id="quiz-progress" style="margin:0; color: var(--text-muted);">題目 1 / 52</h3>
+                    <button class="outline" style="padding: 5px 10px;" onclick="promptEndQuiz()">■ 結束</button>
+                </div>
+                <h2 id="question-text" style="line-height: 1.6; margin-bottom: 25px;"></h2>
+                <div id="options-container"></div>
+                
+                <div id="feedback-box" style="display:none; padding: 15px; margin-top: 15px; border-radius: var(--radius); text-align: center; font-weight: bold; border: 1px solid transparent;"></div>
+                
+                <div class="quiz-footer">
+                    <div></div>
+                    <button id="submit-btn" style="width: 100%; padding: 15px; display: none;" onclick="submitAnswer()"></button>
+                    <button id="next-btn" style="width: 100%; padding: 15px; display: none;" onclick="nextQuestion()">下一題 →</button>
+                </div>
+                <div class="hint">⌨ 提示：按 <b>Enter</b> 或 <b>空白鍵</b> 可快速送出 / 進入下一題</div>
+            </div>
+        </div>
+
+        <div id="result-screen" class="screen">
+            <div class="card result-summary">
+                <h1># 測驗完成 ★</h1>
+                <div class="score-circle">
+                    <div id="score-percent">100%</div>
+                    <div style="font-size: 1.2rem; color: var(--text-muted);" id="score-fraction">10 / 10</div>
+                </div>
+                <div class="stats-cards">
+                    <div class="stat-card"><h3 id="correct-count" style="color:var(--success-border)">0</h3><p>答對題數</p></div>
+                    <div class="stat-card"><h3 id="wrong-count-display" style="color:var(--danger-border)">0</h3><p>答錯題數</p></div>
+                </div>
+                <div class="action-buttons">
+                    <button onclick="restartQuiz()">⟳ 開始新測驗</button>
+                    <button class="outline" onclick="openFlashcards()">⧉ 複習錯題</button>
+                    <button class="outline" onclick="goHome()">↶ 返回設定</button>
+                </div>
+            </div>
+            <div class="details-section" id="details-section">
+                <h3>☰ 題目詳解</h3>
+                <div id="details-container"></div>
+            </div>
+        </div>
+
+        <div id="flashcard-screen" class="screen">
+            <div style="margin-bottom: 20px; display: flex; justify-content: space-between;">
+                <button class="outline" onclick="goHome()">⌂ 回首頁</button>
+                <button class="outline" style="color: var(--danger-border); border-color: var(--danger-border);" onclick="clearAllFlashcards()">🗑️ 清空錯題本</button>
+            </div>
+            <div class="card" id="empty-flashcard-msg" style="text-align: center; display: none;">
+                <h2>✧</h2><h3>太棒了！您的錯題本空空如也。</h3><p>去進行測驗並發掘需要複習的地方吧！</p>
+            </div>
+            <div id="flashcard-content">
+                <div class="quiz-header"><h3 id="flashcard-progress" style="margin:0; color: var(--text-muted);">進度：1 / 1</h3></div>
+                <div class="flashcard-container" onclick="flipCard()">
+                    <div class="flashcard-inner" id="fc-inner">
+                        <div class="flashcard-front">
+                            <span style="font-size:0.9rem; color:#888; position:absolute; top:15px; left:0; width:100%; text-align:center;">點擊卡片或按 [空白鍵] 翻面</span>
+                            <div id="fc-q-text" style="width:100%;">題目內容...</div>
+                        </div>
+                        <div class="flashcard-back">
+                            <span style="font-size:0.9rem; color:#888; position:absolute; top:15px; left:0; width:100%; text-align:center;">正確答案</span>
+                            <div id="fc-a-text" style="width: 100%; padding-top: 10px;"></div>
+                        </div>
+                    </div>
+                </div>
+                <div style="display: flex; justify-content: space-between; margin-top: 20px;">
+                    <button class="outline" onclick="prevFlashcard()">← 上一題</button>
+                    <button onclick="markLearned()" style="background: var(--success-bg); color: var(--success-border); border: 1px solid var(--success-border);">✔ 已學會</button>
+                    <button class="outline" onclick="nextFlashcard()">下一題 →</button>
+                </div>
+                <div class="hint">⌨ 提示：可使用 <b>空白鍵</b> 翻面，<b>左右方向鍵</b> 切換題目</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="end-modal" class="modal-overlay">
+        <div class="modal-content">
+            <h3>確定要結束測驗嗎？</h3><p style="color: var(--text-muted)">目前的進度將會結算為最終成績。</p>
+            <div class="modal-buttons">
+                <button class="outline" onclick="closeModal()">取消</button>
+                <button style="background: var(--danger-border);" onclick="forceEndQuiz()">確定結束</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let parsedQuestions = [], currentTestQuestions = [], currentQuestionIndex = 0;
+        let userAnswers = [], wrongQuestions = JSON.parse(localStorage.getItem('quizForgeWrongQuestions')) || [];
+        let flashcardIndex = 0, isQuizActive = false;
+        
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+
+        updateWrongCountUI();
+        setupEventListeners();
+
+        function setupEventListeners() {
+            const dropZone = document.getElementById('drop-zone');
+            const fileInput = document.getElementById('file-input');
+            dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
+            dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+            dropZone.addEventListener('drop', (e) => { e.preventDefault(); dropZone.classList.remove('dragover'); handleFiles(e.dataTransfer.files); });
+            dropZone.addEventListener('click', () => fileInput.click());
+            fileInput.addEventListener('change', (e) => handleFiles(e.target.files));
+
+            document.querySelectorAll('input[name="q-count"]').forEach(r => {
+                r.addEventListener('change', (e) => {
+                    const customInput = document.getElementById('custom-q-count');
+                    customInput.disabled = (e.target.value !== 'custom');
+                    if(!customInput.disabled) customInput.focus();
+                });
+            });
+
+            document.addEventListener('keydown', (e) => {
+                if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
+                if (isQuizActive && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault();
+                    if (document.getElementById('submit-btn').style.display !== 'none') document.getElementById('submit-btn').click();
+                    else if (document.getElementById('next-btn').style.display !== 'none') document.getElementById('next-btn').click();
+                } else if (document.getElementById('flashcard-screen').classList.contains('active')) {
+                    if (e.key === ' ') { e.preventDefault(); flipCard(); }
+                    else if (e.key === 'ArrowRight') nextFlashcard();
+                    else if (e.key === 'ArrowLeft') prevFlashcard();
+                }
+            });
+        }
+
+        async function handleFiles(files) {
+            if (files.length === 0) return;
+            const file = files[0], textarea = document.getElementById('source-text');
+            if (file.type === 'text/plain') textarea.value = await file.text();
+            else if (file.type === 'application/pdf') {
+                textarea.value = "正在解析 PDF (可能需要數秒鐘)...";
+                try {
+                    const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+                    let fullText = '';
+                    for (let i = 1; i <= pdf.numPages; i++) {
+                        const page = await pdf.getPage(i);
+                        const textContent = await page.getTextContent();
+                        let lastY = -1;
+                        let pageText = '';
+                        for (let item of textContent.items) {
+                            if (lastY !== -1 && Math.abs(item.transform[5] - lastY) > 5) {
+                                pageText += '\n';
+                            }
+                            pageText += item.str;
+                            lastY = item.transform[5];
+                        }
+                        fullText += pageText + '\n';
+                    }
+                    textarea.value = fullText;
+                } catch(err) { textarea.value = "PDF 解析失敗：" + err.message; }
+            } else alert('請上傳 .txt 或 .pdf 格式檔案');
+        }
+
+        function parseText(text) {
+            const normalizedText = text.replace(/[Ａ-Ｚａ-ｚ０-９]/g, s => String.fromCharCode(s.charCodeAt(0) - 0xFEE0)).replace(/（/g, '(').replace(/）/g, ')');
+            
+            const lines = normalizedText.split('\n').map(l => l.trim()).filter(line => {
+                if (!line) return false;
+                if (/^Page \d+ of \d+/i.test(line)) return false;
+                if (/^---\s*PAGE/i.test(line)) return false;
+                if (/勞動部勞動力發展/i.test(line)) return false;
+                if (/MINISTRY OF LABOR/i.test(line)) return false;
+                if (/WORKFORCE DEVELOPMENT/i.test(line)) return false;
+                return true;
+            });
+
+            const questions = [];
+            let currentQ = null;
+            
+            const qRegexTW = /^(\d+)[\.、]\s*\(([1-4A-Da-d]+)\)\s*(.*)/;
+            const qRegexCCNA = /^(?:QUESTION\s*\d+|第?\s*\d+\s*[題\.]|Q\d+[:\.]?)\s*(.*)/i;
+            const optRegex = /^\(?([A-H])\)?[\.、]\s*(.*)/i; 
+            const ansRegex = /(?:Correct\s*Answer|答案|解答|Ans(?:wer)?)[\s:：]*([A-Ha-h\s,]+)/i;
+
+            const pushCurrentQuestion = () => {
+                if (!currentQ) return;
+
+                const combinedText = currentQ.question + (currentQ.options.length === 0 ? "" : " " + currentQ.options.map(o => o.text).join(" "));
+                
+                if (currentQ.options.length === 0 && (combinedText.includes('①') || combinedText.includes('(1)'))) {
+                    let qText = combinedText.replace(/\(1\)/g, '①').replace(/\(2\)/g, '②').replace(/\(3\)/g, '③').replace(/\(4\)/g, '④');
+                    
+                    const opt1 = qText.indexOf('①');
+                    const opt2 = qText.indexOf('②');
+                    const opt3 = qText.indexOf('③');
+                    const opt4 = qText.indexOf('④');
+                    
+                    if (opt1 !== -1) {
+                        currentQ.question = qText.substring(0, opt1).trim();
+                        const t1 = qText.substring(opt1 + 1, opt2 !== -1 ? opt2 : qText.length).trim();
+                        const t2 = opt2 !== -1 ? qText.substring(opt2 + 1, opt3 !== -1 ? opt3 : qText.length).trim() : "";
+                        const t3 = opt3 !== -1 ? qText.substring(opt3 + 1, opt4 !== -1 ? opt4 : qText.length).trim() : "";
+                        const t4 = opt4 !== -1 ? qText.substring(opt4 + 1).trim() : "";
+                        
+                        if(t1) currentQ.options.push({ key: 'A', text: t1 });
+                        if(t2) currentQ.options.push({ key: 'B', text: t2 });
+                        if(t3) currentQ.options.push({ key: 'C', text: t3 });
+                        if(t4) currentQ.options.push({ key: 'D', text: t4 });
+                    }
+                }
+
+                if (currentQ.options.length > 0 && currentQ.answer.length > 0) {
+                    currentQ.question = currentQ.question.replace(/-\s+/g, '-').replace(/([\u4e00-\u9fa5])\s+([\u4e00-\u9fa5])/g, '$1$2').trim();
+                    currentQ.options.forEach(opt => {
+                        opt.text = opt.text.replace(/-\s+/g, '-').replace(/([\u4e00-\u9fa5])\s+([\u4e00-\u9fa5])/g, '$1$2').replace(/。$/, '').trim();
+                    });
+                    questions.push(currentQ);
+                }
+            };
+
+            for (let line of lines) {
+                let twMatch = line.match(qRegexTW);
+                if (twMatch) {
+                    pushCurrentQuestion();
+                    let ansStr = twMatch[2];
+                    let mappedAns = [];
+                    for(let char of ansStr) {
+                        if(char === '1' || char === 'A' || char === 'a') mappedAns.push('A');
+                        if(char === '2' || char === 'B' || char === 'b') mappedAns.push('B');
+                        if(char === '3' || char === 'C' || char === 'c') mappedAns.push('C');
+                        if(char === '4' || char === 'D' || char === 'd') mappedAns.push('D');
+                    }
+                    currentQ = { question: twMatch[3] || "", options: [], answer: mappedAns };
+                    continue;
+                }
+
+                let qMatch = line.match(qRegexCCNA);
+                if (qMatch) {
+                    pushCurrentQuestion();
+                    currentQ = { question: qMatch[1] || "", options: [], answer: [] };
+                    continue;
+                }
+
+                if (!currentQ) continue; 
+
+                let ansMatch = line.match(ansRegex);
+                if (ansMatch) {
+                    currentQ.answer = ansMatch[1].replace(/[^A-Ha-h]/gi, '').toUpperCase().split('');
+                    let cleanLine = line.replace(ansRegex, '').trim();
+                    if (cleanLine) {
+                        let optMatch = cleanLine.match(optRegex);
+                        if (optMatch) {
+                             currentQ.options.push({ key: optMatch[1].toUpperCase(), text: optMatch[2] });
+                        } else if (currentQ.options.length > 0) {
+                             currentQ.options[currentQ.options.length-1].text += ' ' + cleanLine;
+                        }
+                    }
+                    continue; 
+                }
+
+                let optMatch = line.match(optRegex);
+                if (optMatch) {
+                    currentQ.options.push({ key: optMatch[1].toUpperCase(), text: optMatch[2] });
+                    continue;
+                }
+                
+                if (currentQ.options.length === 0) {
+                    currentQ.question += (currentQ.question ? ' ' : '') + line;
+                } else if (currentQ.answer.length === 0) {
+                    currentQ.options[currentQ.options.length-1].text += ' ' + line;
+                }
+            }
+            
+            pushCurrentQuestion();
+            
+            questions.forEach(q => q.options.forEach(opt => opt.isCorrect = q.answer.includes(opt.key)));
+            return questions;
+        }
+
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+        }
+
+        function startQuiz() {
+            const text = document.getElementById('source-text').value;
+            if(!text) { alert("請輸入題庫內容！"); return; }
+            parsedQuestions = parseText(text);
+            if (parsedQuestions.length === 0) { alert("無法解析出任何題目，請檢查格式。"); return; }
+
+            let baseQuestions = JSON.parse(JSON.stringify(parsedQuestions));
+            const countType = document.querySelector('input[name="q-count"]:checked').value;
+            let selectedQuestions = [];
+
+            if (countType === 'custom') {
+                const customVal = document.getElementById('custom-q-count').value.trim();
+                if (customVal.includes('-')) {
+                    let parts = customVal.split('-');
+                    let start = parseInt(parts[0]);
+                    let end = parseInt(parts[1]);
+                    if (isNaN(start) || isNaN(end) || start < 1 || end < start) {
+                        alert("自訂範圍格式錯誤！請輸入如 3-50 的格式。");
+                        return;
+                    }
+                    end = Math.min(end, baseQuestions.length); 
+                    selectedQuestions = baseQuestions.slice(start - 1, end);
+                    if (document.getElementById('shuffle-questions').checked) {
+                        shuffleArray(selectedQuestions);
+                    }
+                } else {
+                    let limit = parseInt(customVal);
+                    if (isNaN(limit) || limit < 1) limit = baseQuestions.length;
+                    if (document.getElementById('shuffle-questions').checked) shuffleArray(baseQuestions);
+                    selectedQuestions = baseQuestions.slice(0, Math.min(limit, baseQuestions.length));
+                }
+            } else {
+                let limit = countType === 'all' ? baseQuestions.length : parseInt(countType);
+                if (document.getElementById('shuffle-questions').checked) shuffleArray(baseQuestions);
+                selectedQuestions = baseQuestions.slice(0, Math.min(limit, baseQuestions.length));
+            }
+
+            currentTestQuestions = selectedQuestions;
+
+            currentTestQuestions.forEach(q => {
+                if (document.getElementById('shuffle-options').checked) shuffleArray(q.options);
+                q.displayOptions = q.options.map((opt, index) => ({ ...opt, visualKey: String.fromCharCode(65 + index) }));
+                q.displayAnswer = q.displayOptions.filter(o => o.isCorrect).map(o => o.visualKey);
+            });
+
+            userAnswers = new Array(currentTestQuestions.length).fill(null);
+            currentQuestionIndex = 0; isQuizActive = true;
+            switchScreen('quiz-screen'); renderQuestion();
+        }
+
+        function renderQuestion() {
+            const q = currentTestQuestions[currentQuestionIndex];
+            document.getElementById('quiz-progress').innerText = `題目 ${currentQuestionIndex + 1} / ${currentTestQuestions.length}`;
+            document.getElementById('question-text').innerText = q.question;
+            
+            const optionsContainer = document.getElementById('options-container');
+            optionsContainer.innerHTML = '';
+            
+            q.displayOptions.forEach(opt => {
+                const div = document.createElement('div');
+                div.className = 'option-label';
+                div.innerHTML = `<b>${opt.visualKey}.</b> ${opt.text}`;
+                div.onclick = () => {
+                    if (document.getElementById('submit-btn').style.display === 'none') return;
+                    if (q.displayAnswer.length > 1) div.classList.toggle('selected');
+                    else { document.querySelectorAll('.option-label').forEach(el => el.classList.remove('selected')); div.classList.add('selected'); }
+                    updateSubmitBtnState();
+                };
+                div.dataset.visualKey = opt.visualKey;
+                div.dataset.isCorrect = opt.isCorrect;
+                optionsContainer.appendChild(div);
+            });
+
+            document.getElementById('feedback-box').style.display = 'none';
+            document.getElementById('submit-btn').style.display = 'block';
+            document.getElementById('next-btn').style.display = 'none';
+            // BUG修復：確保每次渲染題目時，按鈕文字皆還原為「下一題」
+            document.getElementById('next-btn').innerText = '下一題 →'; 
+            updateSubmitBtnState();
+        }
+
+        function updateSubmitBtnState() {
+            const q = currentTestQuestions[currentQuestionIndex];
+            const btn = document.getElementById('submit-btn');
+            btn.innerText = q.displayAnswer.length > 1 ? '確認送出 (多選題)' : '確認送出';
+        }
+
+        function submitAnswer() {
+            const q = currentTestQuestions[currentQuestionIndex];
+            const selectedElements = Array.from(document.querySelectorAll('.option-label.selected'));
+            const selectedVisualKeys = selectedElements.map(el => el.dataset.visualKey).sort();
+            
+            if (selectedVisualKeys.length === 0) { alert('請至少選擇一個答案！'); return; }
+
+            userAnswers[currentQuestionIndex] = selectedVisualKeys;
+            const isCorrect = JSON.stringify(selectedVisualKeys) === JSON.stringify(q.displayAnswer.sort());
+
+            document.querySelectorAll('.option-label').forEach(el => {
+                const isOptCorrect = el.dataset.isCorrect === 'true';
+                const isSelected = el.classList.contains('selected');
+                el.onclick = null; el.style.cursor = 'default'; 
+                if (isOptCorrect) el.classList.add('correct-ans');
+                else if (isSelected && !isOptCorrect) el.classList.add('wrong-ans');
+            });
+
+            const feedbackBox = document.getElementById('feedback-box');
+            feedbackBox.style.display = 'block';
+            if (isCorrect) {
+                feedbackBox.style.backgroundColor = 'var(--success-bg)';
+                feedbackBox.style.borderColor = 'var(--success-border)';
+                feedbackBox.style.color = 'var(--success-border)';
+                feedbackBox.innerHTML = '✓ 答對了！';
+            } else {
+                feedbackBox.style.backgroundColor = 'var(--danger-bg)';
+                feedbackBox.style.borderColor = 'var(--danger-border)';
+                feedbackBox.style.color = 'var(--danger-border)';
+                feedbackBox.innerHTML = '✗ 答錯了！正確答案是：' + q.displayAnswer.join(', ');
+                addToWrongQuestions(q);
+            }
+
+            document.getElementById('submit-btn').style.display = 'none';
+            document.getElementById('next-btn').style.display = 'block';
+            if (currentQuestionIndex === currentTestQuestions.length - 1) document.getElementById('next-btn').innerText = '查看成績 ★';
+        }
+
+        function nextQuestion() {
+            if (currentQuestionIndex < currentTestQuestions.length - 1) { currentQuestionIndex++; renderQuestion(); } 
+            else showResults();
+        }
+
+        function promptEndQuiz() { document.getElementById('end-modal').classList.add('active'); }
+        function closeModal() { document.getElementById('end-modal').classList.remove('active'); }
+        function forceEndQuiz() { closeModal(); currentTestQuestions = currentTestQuestions.slice(0, currentQuestionIndex + (userAnswers[currentQuestionIndex] ? 1 : 0)); showResults(); }
+
+        function showResults() {
+            isQuizActive = false; let correctCount = 0; let detailsHTML = '';
+            currentTestQuestions.forEach((q, i) => {
+                const uAns = userAnswers[i] || [];
+                const isCorrect = JSON.stringify(uAns.sort()) === JSON.stringify(q.displayAnswer.sort());
+                if (isCorrect) correctCount++;
+                detailsHTML += `
+                    <div class="detail-item" style="border-color: ${isCorrect ? 'var(--success-border)' : 'var(--danger-border)'};">
+                        <h4>Q${i+1}: ${q.question}</h4>
+                        <p style="color:var(--text-muted); font-size:0.9rem;">您的答案: ${uAns.join(', ') || '未作答'} | 正確答案: <b>${q.displayAnswer.join(', ')}</b></p>
+                    </div>`;
+            });
+
+            const total = currentTestQuestions.length;
+            document.getElementById('score-percent').innerText = `${total === 0 ? 0 : Math.round((correctCount / total) * 100)}%`;
+            document.getElementById('score-fraction').innerText = `${correctCount} / ${total}`;
+            document.getElementById('correct-count').innerText = correctCount;
+            document.getElementById('wrong-count-display').innerText = total - correctCount;
+            document.getElementById('details-container').innerHTML = detailsHTML;
+            switchScreen('result-screen');
+        }
+
+        function restartQuiz() { goHome(); window.scrollTo(0,0); }
+        function addToWrongQuestions(q) {
+            if (!wrongQuestions.some(wq => wq.question === q.question)) {
+                wrongQuestions.push(q); localStorage.setItem('quizForgeWrongQuestions', JSON.stringify(wrongQuestions)); updateWrongCountUI();
+            }
+        }
+        function updateWrongCountUI() { document.getElementById('header-wrong-count').innerText = wrongQuestions.length; }
+
+        function openFlashcards() { flashcardIndex = 0; switchScreen('flashcard-screen'); renderFlashcard(); }
+        
+        function renderFlashcard() {
+            document.getElementById('fc-inner').classList.remove('flipped');
+            if (wrongQuestions.length === 0) {
+                document.getElementById('empty-flashcard-msg').style.display = 'block'; document.getElementById('flashcard-content').style.display = 'none'; return;
+            }
+            document.getElementById('empty-flashcard-msg').style.display = 'none'; document.getElementById('flashcard-content').style.display = 'block';
+
+            const q = wrongQuestions[flashcardIndex];
+            document.getElementById('flashcard-progress').innerText = `進度：${flashcardIndex + 1} / ${wrongQuestions.length}`;
+            
+            let optsText = q.displayOptions.map(o => `<div style="margin-bottom: 8px;"><b>${o.visualKey}.</b> ${o.text}</div>`).join('');
+            document.getElementById('fc-q-text').innerHTML = `<h3 style="margin-top:0;">${q.question}</h3><div style="font-size:1rem; text-align:left; display:block; width: 100%;">${optsText}</div>`;
+            
+            let correctOptsText = q.displayOptions
+                .filter(o => o.isCorrect)
+                .map(o => `<div style="padding: 12px; border: 1px solid var(--success-border); border-radius: 8px; background: var(--success-bg); color: var(--success-border); text-align: left; margin-top: 10px; font-size: 1rem;"><b>${o.visualKey}.</b> ${o.text}</div>`)
+                .join('');
+                
+            document.getElementById('fc-a-text').innerHTML = `
+                <div style="color: var(--text-main); font-size: 1.1rem; text-align: left; margin-bottom: 15px;">${q.question}</div>
+                <div style="width: 100%;">${correctOptsText}</div>
+            `;
+        }
+        
+        function flipCard() { document.getElementById('fc-inner').classList.toggle('flipped'); }
+        function nextFlashcard() { if (wrongQuestions.length) { flashcardIndex = (flashcardIndex + 1) % wrongQuestions.length; renderFlashcard(); } }
+        function prevFlashcard() { if (wrongQuestions.length) { flashcardIndex = (flashcardIndex - 1 + wrongQuestions.length) % wrongQuestions.length; renderFlashcard(); } }
+        
+        function markLearned() {
+            if (!wrongQuestions.length) return;
+            wrongQuestions.splice(flashcardIndex, 1); localStorage.setItem('quizForgeWrongQuestions', JSON.stringify(wrongQuestions)); updateWrongCountUI();
+            if (flashcardIndex >= wrongQuestions.length && flashcardIndex > 0) flashcardIndex--;
+            renderFlashcard();
+        }
+
+        function clearAllFlashcards() {
+            if (confirm('確定要清空所有錯題紀錄嗎？此動作無法復原。')) {
+                wrongQuestions = [];
+                localStorage.removeItem('quizForgeWrongQuestions');
+                updateWrongCountUI();
+                renderFlashcard();
+            }
+        }
+
+        function switchScreen(screenId) {
+            document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
+            document.getElementById(screenId).classList.add('active');
+            isQuizActive = (screenId === 'quiz-screen');
+        }
+        function goHome() { switchScreen('home-screen'); }
+    </script>
+    <a href='https://azurecloud1975.github.io/my-little-test/index2.html'>工作項目02：作業準備</a>
+</body>
+</html>
